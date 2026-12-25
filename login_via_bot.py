@@ -16,7 +16,7 @@ import sys
 import time
 
 import requests
-from telethon import TelegramClient
+from telethon.sync import TelegramClient
 from telethon.errors import SessionPasswordNeededError
 from telethon.sessions import StringSession
 
