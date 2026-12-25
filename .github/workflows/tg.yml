@@ -1,0 +1,73 @@
+name: tg
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      phone:
+        description: "留空 = 跑消息管家；填 +86手机号 = 登录并拿凭证"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tg
+  cancel-in-progress: false
+
+jobs:
+  login:
+    if: github.event_name == 'workflow_dispatch' && inputs.phone != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装依赖
+        run: pip install -q telethon==1.36.0 requests==2.32.3
+      - name: 登录并发送凭证
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_PHONE: ${{ inputs.phone }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_OWNER_ID: ${{ secrets.TG_OWNER_ID }}
+          BARK_URL: ${{ secrets.BARK_URL }}
+        run: python login_via_bot.py
+
+  agent:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.phone == '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装依赖
+        run: pip install -q telethon==1.36.0 requests==2.32.3 pyyaml==6.0.2
+      - name: 跑一轮
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_OWNER_ID: ${{ secrets.TG_OWNER_ID }}
+          BARK_URL: ${{ secrets.BARK_URL }}
+        run: python agent.py
+      - name: 保存状态
+        if: always()
+        run: |
+          git config user.name "tg-agent"
+          git config user.email "tg-agent@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "状态无变化"
+          else
+            git commit -m "chore: state $(date -u +%FT%TZ)"
+            git push
+          fi
